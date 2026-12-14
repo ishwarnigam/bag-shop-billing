@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bag Shop Billing</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: Arial, Helvetica, sans-serif; font-size: 16px; margin: 0; background: #f2f2f2; color: #222; }
+  header { background: #2b4a6f; color: #fff; padding: 10px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .conn { font-size: 13px; }
+  header h1 { margin: 0; font-size: 22px; }
+  nav { background: #1f3550; padding: 6px 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+  nav button { background: #3d6190; color: #fff; border: 0; padding: 10px 16px; font-size: 16px; cursor: pointer; border-radius: 4px; }
+  nav button.active { background: #fff; color: #1f3550; font-weight: bold; }
+  main { padding: 14px; max-width: 1200px; margin: 0 auto; }
+  .tab { display: none; }
+  .tab.active { display: block; }
+  h2 { margin: 0 0 10px; font-size: 20px; }
+  .box { background: #fff; border: 1px solid #ccc; border-radius: 6px; padding: 12px; margin-bottom: 14px; }
+  .cols { display: flex; flex-wrap: wrap; gap: 14px; }
+  .cols > .left { flex: 1 1 380px; }
+  .cols > .right { flex: 1 1 420px; }
+  input, select { font-size: 16px; padding: 7px; border: 1px solid #999; border-radius: 4px; }
+  input.num { width: 90px; text-align: right; }
+  input.sm { width: 64px; text-align: center; }
+  button { font-size: 15px; padding: 8px 12px; cursor: pointer; border: 1px solid #888; background: #eee; border-radius: 4px; }
+  button:hover { background: #ddd; }
+  button.primary { background: #2e8b3d; color: #fff; border-color: #2e8b3d; font-size: 18px; padding: 12px 20px; }
+  button.primary:hover { background: #26742f; }
+  button.danger { background: #fbe4e4; border-color: #c66; color: #900; }
+  table { border-collapse: collapse; width: 100%; background: #fff; }
+  th, td { border: 1px solid #ccc; padding: 6px 8px; text-align: left; vertical-align: middle; }
+  th { background: #e8edf3; }
+  td.r, th.r { text-align: right; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
+  .tile { background: #fff; border: 2px solid #3d6190; padding: 12px 8px; text-align: center; border-radius: 6px; font-size: 16px; }
+  .tile:hover { background: #e6f0fb; }
+  .tile .nm { font-weight: bold; display: block; margin-bottom: 4px; }
+  .tile .pr { color: #2e6b33; font-size: 18px; display: block; }
+  .tile .st { color: #666; font-size: 13px; display: block; margin-top: 4px; }
+  .tile.out { opacity: .45; border-color: #aaa; }
+  .tile.low .st { color: #c00; font-weight: bold; }
+  .muted { color: #777; }
+  .totals { margin-top: 10px; font-size: 17px; }
+  .totals div { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; }
+  .grand { font-size: 26px; font-weight: bold; border-top: 2px solid #333; margin-top: 6px; padding-top: 8px !important; }
+  .qtycell { white-space: nowrap; }
+  .qtycell button { padding: 6px 10px; }
+  .x { color: #a00; padding: 6px 10px; }
+  .cards { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0; }
+  .card { background: #fff; border: 1px solid #ccc; border-radius: 6px; padding: 10px 18px; min-width: 150px; }
+  .card b { display: block; font-size: 24px; }
+  .low { color: #c00; font-weight: bold; }
+  tr.over td { background: #fdeaea; }
+  .warn { color: #c00; font-weight: bold; font-size: 13px; }
+  #msg { display: none; position: fixed; top: 10px; left: 50%; transform: translateX(-50%); background: #333; color: #fff; padding: 10px 20px; border-radius: 6px; z-index: 10; font-size: 16px; }
+  .form-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+  .form-row label { display: flex; flex-direction: column; font-size: 14px; color: #444; gap: 3px; }
+  /* Calculator */
+  .calc { max-width: 320px; margin: 0 auto; background: #fff; border: 1px solid #999; border-radius: 8px; padding: 12px; }
+  .calc .prev { height: 20px; text-align: right; color: #777; font-size: 14px; overflow: hidden; }
+  .calc .disp { background: #f4f7e8; border: 1px solid #aaa; text-align: right; font-size: 32px; padding: 8px; min-height: 52px; overflow-x: auto; white-space: nowrap; margin-bottom: 10px; }
+  .calc .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .calc .keys button { font-size: 22px; padding: 14px 0; }
+  .calc .keys button.op { background: #dfe8f5; }
+  .calc .keys button.eq { background: #2e8b3d; color: #fff; }
+  /* Receipt (print only) */
+  #receipt { display: none; }
+  @media print {
+    body > *:not(#receipt) { display: none !important; }
+    body > #receipt { display: block !important; font-size: 12px; line-height: 1.25; color: #000; background: #fff; }
+    #receipt .rc .c { text-align: center; }
+    #receipt .rc .big { font-weight: bold; font-size: 15px; }
+    #receipt .rc .small { font-size: 10px; margin-top: 3px; }
+    #receipt .rc .row { display: flex; justify-content: space-between; padding-left: 8px; }
+    #receipt .rc .tot { font-weight: bold; font-size: 15px; margin-top: 2px; padding-left: 0; }
+    #receipt .rc .ln { border-top: 1px dashed #000; margin: 3px 0; }
+  }
+  .prevbar { background: #fff3cd; border-color: #e0a800; }
+</style>
+<style id="pageStyle"></style>
+</head>
+<body>
+
+<header><h1 id="shopTitle">Bag Shop</h1><span id="conn" class="conn"></span></header>
+<nav id="nav">
+  <button data-tab="billing">Billing</button>
+  <button data-tab="prev">Prev Billing</button>
+  <button data-tab="inventory">Inventory</button>
+  <button data-tab="report">Daily Report</button>
+  <button data-tab="excel">Excel Reports</button>
+  <button data-tab="calc">Calculator</button>
+  <button data-tab="settings">Settings &amp; Backup</button>
+</nav>
+<div id="msg"></div>
+
+<main>
+
+  <div id="firstRun" class="box prevbar" style="display:none">
+    <b>This shop computer has no data yet.</b><br>
+    If you used an older version of this software before, your old data is still safe in that version. Move it here once:
+    <ol style="margin:6px 0 8px 20px;padding:0">
+      <li>Open the OLD file (the one you used before) in Chrome on the same computer &rarr; <b>Settings &amp; Backup</b> &rarr; <b>Download backup file</b>.</li>
+      <li>Come back to this page &rarr; click the button below and choose that backup file.</li>
+    </ol>
+    <button onclick="$('importFile').click()">Restore my old data from a backup file</button>
+    <span class="muted"> &nbsp;(Do this on the shop computer, before you start billing here.)</span>
+  </div>
+
+  <!-- BILLING -->
+  <section id="tab-billing" class="tab">
+    <div id="prevBar" class="box prevbar" style="display:none">
+      <b>PREV BILLING</b> &mdash; this bill will be recorded on the date below, not today. Stock is reduced as usual.
+      <div class="form-row" style="margin-top:8px">
+        <label>Bill date<input type="date" id="pDate" onchange="updateBtn()"></label>
+        <label>Time<input type="time" id="pTime" value="12:00"></label>
+      </div>
+    </div>
+    <div class="cols">
+      <div class="left box">
+        <h2>Tap a category to add to bill</h2>
+        <input id="search" placeholder="Search category..." oninput="renderTiles()" style="width:100%">
+        <div id="tiles" class="tiles"></div>
+      </div>
+      <div class="right box">
+        <h2 id="billTitle">Current Bill</h2>
+        <div id="cart"></div>
+        <div class="totals">
+          <div><span>Pieces</span><span id="tPieces">0</span></div>
+          <div><span>Subtotal</span><span id="tSub">₹0</span></div>
+          <div><span>Discount (₹)</span><input id="discount" type="number" min="0" class="num" oninput="updateTotals()"></div>
+          <div class="grand"><span>TOTAL</span><span id="tTotal">₹0</span></div>
+        </div>
+        <p>
+          <button class="primary" id="btnComplete" onclick="completeSale()">Complete Sale</button>
+          <button onclick="clearCart()">Clear Bill</button>
+        </p>
+        <div id="lastBill"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- INVENTORY -->
+  <section id="tab-inventory" class="tab">
+    <div class="box">
+      <h2>Add a new category (a group of bags with the same price)</h2>
+      <form class="form-row" onsubmit="addCat(event)">
+        <label>Category name<input id="nName" placeholder="e.g. School Bags Set A" style="width:230px"></label>
+        <label>Price per piece (₹)<input id="nPrice" type="number" min="0" step="any" class="num"></label>
+        <label>Quantity (pieces)<input id="nQty" type="number" min="0" class="num"></label>
+        <button type="submit" class="primary" style="font-size:16px;padding:9px 16px">Add Category</button>
+      </form>
+    </div>
+    <div class="box">
+      <h2>Stock</h2>
+      <p id="invSummary" class="muted"></p>
+      <div id="invTable"></div>
+    </div>
+  </section>
+
+  <!-- REPORT -->
+  <section id="tab-report" class="tab">
+    <div class="box">
+      <h2>Daily Report</h2>
+      <div class="form-row">
+        <button onclick="shiftDay(-1)">◀ Previous</button>
+        <input type="date" id="repDate" onchange="renderReport()">
+        <button onclick="shiftDay(1)">Next ▶</button>
+        <button onclick="setToday()">Today</button>
+      </div>
+      <div class="cards" id="repCards"></div>
+      <h3>Stock movement</h3>
+      <div id="repStock"></div>
+      <h3>Bills <button onclick="printDay()" style="margin-left:10px">Print all bills of this day (saves paper)</button></h3>
+      <div id="repBills"></div>
+    </div>
+  </section>
+
+  <!-- EXCEL REPORTS -->
+  <section id="tab-excel" class="tab">
+    <div class="box">
+      <h2>1. Report for one date</h2>
+      <div class="form-row">
+        <label>Select date<input type="date" id="xDay"></label>
+        <button class="primary" style="font-size:16px;padding:9px 16px" onclick="dlDay()">Download Excel</button>
+      </div>
+    </div>
+    <div class="box">
+      <h2>2. Report for a whole month</h2>
+      <div class="form-row">
+        <label>Select month<input type="month" id="xMonth"></label>
+        <button class="primary" style="font-size:16px;padding:9px 16px" onclick="dlMonth()">Download Excel</button>
+      </div>
+    </div>
+    <div class="box">
+      <h2>3. Report from date to date</h2>
+      <div class="form-row">
+        <label>From<input type="date" id="xFrom"></label>
+        <label>To<input type="date" id="xTo"></label>
+        <button class="primary" style="font-size:16px;padding:9px 16px" onclick="dlRange()">Download Excel</button>
+      </div>
+    </div>
+    <div class="box">
+      <h2>4. Everything so far</h2>
+      <button onclick="dlAll()">Download all sales</button>
+    </div>
+    <p class="muted">The Excel file has two sheets. <b>Sales</b>: every bill item with date, time, price, quantity sold, amount and <b>Qty Left</b> (stock remaining right after that sale). <b>Summary</b>: per category start stock, stock added, sold, end stock and sales amount for the period.</p>
+  </section>
+
+  <!-- CALCULATOR -->
+  <section id="tab-calc" class="tab">
+    <div class="calc">
+      <div class="prev" id="cPrev"></div>
+      <div class="disp" id="cDisp">0</div>
+      <div class="keys" id="cKeys"></div>
+      <p class="muted" style="font-size:13px;margin:10px 0 0">You can also type with your keyboard. Try <b>500 + 10 %</b> → 550</p>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="tab-settings" class="tab">
+    <div class="box">
+      <h2>Shop name (shown on receipts)</h2>
+      <div class="form-row">
+        <input id="shopName" style="width:260px">
+        <button onclick="saveShopName()">Save</button>
+      </div>
+    </div>
+    <div class="box">
+      <h2>Receipt printing (saves paper)</h2>
+      <div class="form-row">
+        <label>Paper type
+          <select id="paperSel" onchange="savePaper()">
+            <option value="80">80 mm thermal roll (recommended)</option>
+            <option value="58">58 mm thermal roll</option>
+            <option value="a4">Normal A4 printer - small slip</option>
+          </select>
+        </label>
+      </div>
+      <p class="muted">With a thermal roll printer each bill uses only as much paper as it needs. With a normal printer, use <b>Daily Report &rarr; Print all bills of this day</b> to put many bills on one A4 sheet, then cut them.</p>
+    </div>
+    <div class="box">
+      <h2>Backup</h2>
+      <p class="muted" id="storeNote"></p>
+      <p>
+        <button onclick="exportData()">Download backup file</button>
+        <button onclick="$('importFile').click()">Restore from backup file</button>
+        <input type="file" id="importFile" accept=".json" style="display:none" onchange="importData(this)">
+      </p>
+      <p class="muted">To download sales as Excel, use the <b>Excel Reports</b> tab.</p>
+    </div>
+    <div class="box">
+      <h2>Danger zone</h2>
+      <button class="danger" onclick="eraseAll()">Erase all data</button>
+    </div>
+  </section>
+
+</main>
+
+<div id="receipt"></div>
+
+<script>
+const KEY = 'bagshop_v1';
+const LOW = 10;                 // stock at or below this is shown in red
+let storageOK = true;
+let serverMode = false;          // true when this page was opened from the shop computer's server
+let serverVersion = 0, serverUp = true, pendingPull = false, lastGood = '';
+
+function defaults() { return { shop: 'My Shop', cats: [], sales: [], stockLog: [], nextBill: 1 }; }
+function getPin() { try { return localStorage.getItem('bagshop_pin') || ''; } catch (e) { return ''; } }
+function setPin(p) { try { localStorage.setItem('bagshop_pin', p); } catch (e) { } }
+// Synchronous on purpose: every save is one clear step that either worked or did not.
+function xhr(method, url, body, headers) {
+  const x = new XMLHttpRequest();
+  x.open(method, url, false);
+  x.setRequestHeader('X-Pin', getPin());
+  Object.keys(headers || {}).forEach(k => x.setRequestHeader(k, headers[k]));
+  x.send(body || null);
+  return x;
+}
+function loadLocal() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) return Object.assign(defaults(), JSON.parse(raw));
+  } catch (e) { storageOK = false; }
+  return defaults();
+}
+function connect() {
+  if (location.protocol !== 'http:' && location.protocol !== 'https:') return { mode: 'local' };   // opened as a plain file
+  for (let tries = 0; tries < 5; tries++) {
+    let x;
+    try { x = xhr('GET', '/api/data'); } catch (e) { return { mode: 'offline' }; }
+    if (x.status === 401) {
+      const p = prompt(tries ? 'Wrong PIN. Enter the shop PIN:' : 'Enter the shop PIN:');
+      if (p === null) return { mode: 'denied' };
+      setPin(p.trim()); continue;
+    }
+    if (x.status === 200) {
+      try { const r = JSON.parse(x.responseText); if (r && typeof r.version === 'number') return { mode: 'server', version: r.version, db: r.db }; } catch (e) { }
+    }
+    return { mode: 'local' };    // an ordinary web page without the shop server: keep data in this browser
+  }
+  return { mode: 'denied' };
+}
+const conn0 = connect();
+if (conn0.mode === 'denied') {
+  document.body.innerHTML = '<p style="font:18px Arial;padding:30px">The shop PIN is needed. Please reload this page and try again.</p>';
+  throw new Error('PIN required');
+}
+serverMode = conn0.mode === 'server' || conn0.mode === 'offline';
+serverVersion = conn0.version || 0;
+let db = conn0.mode === 'server' ? Object.assign(defaults(), conn0.db || {}) : (conn0.mode === 'local' ? loadLocal() : defaults());
+lastGood = JSON.stringify(db);
+
+function failSave(text, refresh) {
+  db = Object.assign(defaults(), JSON.parse(lastGood));      // throw away the change that could not be saved
+  if (refresh) refreshView();
+  alert(text);
+  throw new Error('save failed');                             // stops the action, so the bill/cart stays as it was
+}
+function save() {
+  if (!serverMode) {
+    try { localStorage.setItem(KEY, JSON.stringify(db)); }
+    catch (e) { if (storageOK) { storageOK = false; alert('Warning: this browser is not allowing data to be saved. Your data will be lost when you close the page. Please use Download backup often.'); } }
+    return;
+  }
+  const body = JSON.stringify(db);
+  let x;
+  try { x = xhr('PUT', '/api/data', body, { 'X-Base-Version': String(serverVersion) }); }
+  catch (e) {
+    serverUp = false; renderConn();
+    failSave('Cannot reach the shop computer, so this change was NOT saved.\n\nCheck that the shop computer is on and the server window is open.');
+  }
+  if (x.status === 200) { serverVersion = JSON.parse(x.responseText).version; lastGood = body; serverUp = true; renderConn(); return; }
+  if (x.status === 409) {
+    const r = JSON.parse(x.responseText);
+    serverVersion = r.version; lastGood = JSON.stringify(r.db || defaults());
+    failSave('Another device changed the data a moment ago, so your last action was NOT saved.\n\nThe screen now shows the latest data. Please do it again.', true);
+  }
+  if (x.status === 401) { setPin(''); failSave('The shop PIN was changed or is wrong. Please reload this page and enter the PIN again.'); }
+  failSave('The shop computer could not save this change (error ' + x.status + ').');
+}
+
+const $ = id => document.getElementById(id);
+const z = n => String(n).padStart(2, '0');
+const ymd = d => d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate());
+const hm = d => { let h = d.getHours(), ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; return h + ':' + z(d.getMinutes()) + ' ' + ap; };
+const fmt = n => '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const cat = id => db.cats.find(c => c.id === id);
+
+let msgTimer;
+function msg(t) {
+  const m = $('msg'); m.textContent = t; m.style.display = 'block';
+  clearTimeout(msgTimer); msgTimer = setTimeout(() => m.style.display = 'none', 3000);
+}
+
+/* ---------- Tabs ---------- */
+let curTab = 'billing';
+function showTab(t) {
+  curTab = t;
+  const isBill = t === 'billing' || t === 'prev';
+  if (isBill) setBillMode(t);
+  document.querySelectorAll('.tab').forEach(e => e.classList.remove('active'));
+  $(isBill ? 'tab-billing' : 'tab-' + t).classList.add('active');
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+  if (isBill) { applyBillMode(); renderTiles(); renderCart(); }
+  if (t === 'inventory') renderInventory();
+  if (t === 'report') { if (!$('repDate').value) setToday(); else renderReport(); }
+  if (t === 'settings') {
+    $('shopName').value = db.shop; $('paperSel').value = db.paper || '80';
+    $('storeNote').textContent = serverMode
+      ? 'Your data is stored on the shop computer (file bagshop-data.json) and copied into its "backups" folder once a day. Download a backup file now and then as an extra copy.'
+      : 'Your data is stored in this browser on this computer. Download a backup regularly (for example every week) and keep it safe, because clearing browser data would erase it.';
+  }
+  if (t === 'excel') initExcel();
+  renderFirstRun();
+}
+function renderFirstRun() {
+  const empty = serverMode && !db.cats.length && !db.sales.length;
+  $('firstRun').style.display = (empty && (curTab === 'billing' || curTab === 'inventory' || curTab === 'settings')) ? '' : 'none';
+}
+document.querySelectorAll('#nav button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+function renderTitle() { $('shopTitle').textContent = db.shop; document.title = db.shop + ' - Billing'; }
+
+/* ---------- Billing ---------- */
+let cart = [];       // {id, qty, price}
+let lastBill = null;
+let billMode = 'billing';                         // 'billing' (today) or 'prev' (previous date)
+const modeState = { billing: { cart: [], disc: '' }, prev: { cart: [], disc: '' } };
+function setBillMode(m) {                         // each mode keeps its own unfinished bill
+  if (m === billMode) return;
+  modeState[billMode] = { cart, disc: $('discount').value };
+  billMode = m; cart = modeState[m].cart; $('discount').value = modeState[m].disc;
+}
+function applyBillMode() {
+  const p = billMode === 'prev';
+  $('prevBar').style.display = p ? '' : 'none';
+  $('billTitle').textContent = p ? 'Bill for a previous date' : 'Current Bill';
+  if (p) {
+    const y = ymd(new Date(Date.now() - 864e5));
+    $('pDate').max = y; if (!$('pDate').value) $('pDate').value = y;
+  }
+  updateBtn();
+}
+function updateBtn() {
+  $('btnComplete').textContent = (billMode === 'prev' && $('pDate').value) ? 'Save Bill for ' + dmy($('pDate').value) : 'Complete Sale';
+}
+/* time order of bills (older bills without a stored time are worked out from date + time text) */
+function billTs(b) {
+  if (b.ts) return b.ts;
+  const [y, m, d] = b.date.split('-').map(Number);
+  let h = 0, mi = 0; const t = (b.time || '').match(/(\d+):(\d+)\s*(AM|PM)/i);
+  if (t) { h = (+t[1]) % 12 + (/PM/i.test(t[3]) ? 12 : 0); mi = +t[2]; }
+  return new Date(y, m - 1, d, h, mi).getTime();
+}
+const isLater = (s, b) => billTs(s) > billTs(b) || (billTs(s) === billTs(b) && s.no > b.no);
+
+function renderTiles() {
+  const q = $('search').value.trim().toLowerCase();
+  const list = db.cats.filter(c => c.name.toLowerCase().includes(q));
+  if (!db.cats.length) { $('tiles').innerHTML = '<p class="muted">No categories yet. Go to the Inventory tab and add your first category.</p>'; return; }
+  $('tiles').innerHTML = list.map(c =>
+    `<button class="tile ${c.qty <= 0 ? 'out' : ''} ${c.qty <= LOW ? 'low' : ''}" onclick="addToCart('${c.id}')">
+       <span class="nm">${esc(c.name)}</span><span class="pr">${fmt(c.price)}</span>
+       <span class="st">${c.qty <= 0 ? 'OUT OF STOCK' : 'Stock: ' + c.qty}</span></button>`).join('');
+}
+function addToCart(id) {
+  const c = cat(id); if (!c) return;
+  const line = cart.find(l => l.id === id);
+  if (line) line.qty++; else cart.push({ id, qty: 1, price: c.price });
+  const q = line ? line.qty : 1;
+  if (q > c.qty) msg('Warning: only ' + c.qty + ' in stock for ' + c.name);
+  renderCart();
+}
+function chg(i, d) { setQty(i, cart[i].qty + d); }
+function setQty(i, v) {
+  v = parseInt(v, 10);
+  if (!v || v <= 0) { cart.splice(i, 1); }
+  else cart[i].qty = v;
+  renderCart();
+}
+function setPrice(i, v) {
+  v = parseFloat(v);
+  if (isNaN(v) || v < 0) v = cat(cart[i].id).price;
+  cart[i].price = v; renderCart();
+}
+function rm(i) { cart.splice(i, 1); renderCart(); }
+function clearCart() { cart = []; $('discount').value = ''; renderCart(); }
+
+function renderCart() {
+  const el = $('cart');
+  if (!cart.length) {
+    el.innerHTML = '<p class="muted">Bill is empty. Tap a category on the left.</p>';
+  } else {
+    el.innerHTML = '<table><tr><th>Item</th><th>Price</th><th>Qty</th><th class="r">Amount</th><th></th></tr>' +
+      cart.map((l, i) => {
+        const c = cat(l.id);
+        const over = l.qty > c.qty;
+        return `<tr class="${over ? 'over' : ''}"><td>${esc(c.name)}${over ? '<div class="warn">Only ' + c.qty + ' in stock!</div>' : ''}</td>
+          <td><input type="number" min="0" step="any" class="num" value="${l.price}" onchange="setPrice(${i},this.value)"></td>
+          <td class="qtycell"><button onclick="chg(${i},-1)">−</button> <input type="number" min="1" class="sm" value="${l.qty}" onchange="setQty(${i},this.value)"> <button onclick="chg(${i},1)">+</button></td>
+          <td class="r">${fmt(l.price * l.qty)}</td>
+          <td><button class="x" onclick="rm(${i})">✕</button></td></tr>`;
+      }).join('') + '</table>';
+  }
+  updateTotals();
+}
+function totals() {
+  const sub = cart.reduce((a, l) => a + l.price * l.qty, 0);
+  const pcs = cart.reduce((a, l) => a + l.qty, 0);
+  let disc = parseFloat($('discount').value) || 0;
+  if (disc < 0) disc = 0; if (disc > sub) disc = sub;
+  return { sub, pcs, disc, total: sub - disc };
+}
+function updateTotals() {
+  const t = totals();
+  $('tPieces').textContent = t.pcs; $('tSub').textContent = fmt(t.sub); $('tTotal').textContent = fmt(t.total);
+}
+function completePrevSale() {
+  const ds = $('pDate').value, tm = $('pTime').value || '12:00';
+  if (!ds) { msg('Select the bill date'); return; }
+  if (ds >= ymd(new Date())) { alert('Prev Billing is only for dates before today.\nFor today\'s sales please use the Billing tab.'); return; }
+  const [y, mo, dd] = ds.split('-').map(Number), [hh, mi] = tm.split(':').map(Number);
+  const when = new Date(y, mo - 1, dd, hh || 0, mi || 0), T = when.getTime();
+  const problems = [], left = {};
+  cart.forEach(l => {
+    const c = cat(l.id);
+    if (!c) { problems.push('An item in this bill no longer exists.'); return; }
+    if (l.qty > c.qty) problems.push(c.name + ': you added ' + l.qty + ' but only ' + c.qty + ' in stock now.');
+    // stock on that date = stock now, minus stock received since, plus pieces sold since
+    const before = c.qty - addedQty(c.id, d => d > ds) + soldAfterTs(c.id, T);
+    left[l.id] = before - l.qty;
+    if (left[l.id] < 0) problems.push(c.name + ': on ' + dmy(ds) + ' only ' + before + ' were in stock at that time.');
+    db.sales.forEach(s => { if (billTs(s) > T) s.items.forEach(i => {
+      if (i.catId === l.id && typeof i.left === 'number' && i.left - l.qty < 0)
+        problems.push(c.name + ': this would make stock negative on bill #' + s.no + ' (' + dmy(s.date) + ').');
+    }); });
+  });
+  if (problems.length) {
+    alert('BILL NOT SAVED\n\n' + [...new Set(problems)].join('\n') + '\n\nPlease reduce the quantity or check the date.');
+    renderCart(); return;
+  }
+  const t = totals();
+  const bill = {
+    id: uid(), no: db.nextBill++, date: ds, time: hm(when), ts: T, back: true,
+    items: cart.map(l => ({ catId: l.id, name: cat(l.id).name, price: l.price, qty: l.qty, left: left[l.id] })),
+    subtotal: t.sub, discount: t.disc, total: t.total
+  };
+  cart.forEach(l => {
+    cat(l.id).qty -= l.qty;
+    db.sales.forEach(s => { if (billTs(s) > T) s.items.forEach(i => { if (i.catId === l.id && typeof i.left === 'number') i.left -= l.qty; }); });
+  });
+  db.sales.push(bill); save();
+  lastBill = bill; cart = []; $('discount').value = '';
+  renderTiles(); renderCart(); showLastBill();
+  msg('Bill #' + bill.no + ' saved for ' + dmy(ds) + ': ' + fmt(bill.total));
+}
+function soldAfterTs(catId, T) {
+  let n = 0;
+  db.sales.forEach(s => { if (billTs(s) > T) s.items.forEach(i => { if (i.catId === catId) n += i.qty; }); });
+  return n;
+}
+function completeSale() {
+  if (!cart.length) { msg('Bill is empty'); return; }
+  if (billMode === 'prev') { completePrevSale(); return; }
+  const problems = [];
+  cart.forEach(l => {
+    const c = cat(l.id);
+    if (!c) problems.push('An item in this bill no longer exists.');
+    else if (l.qty > c.qty) problems.push(c.name + ': you added ' + l.qty + ' but only ' + c.qty + ' in stock.');
+  });
+  if (problems.length) {
+    alert('BILL NOT SAVED\n\n' + problems.join('\n') + '\n\nPlease reduce the quantity (or add stock in the Inventory tab).');
+    renderCart();
+    return;
+  }
+  const t = totals(), now = new Date();
+  cart.forEach(l => { cat(l.id).qty -= l.qty; });
+  const bill = {
+    id: uid(), no: db.nextBill++, date: ymd(now), time: hm(now), ts: now.getTime(),
+    items: cart.map(l => ({ catId: l.id, name: cat(l.id).name, price: l.price, qty: l.qty, left: cat(l.id).qty })),
+    subtotal: t.sub, discount: t.disc, total: t.total
+  };
+  db.sales.push(bill); save();
+  lastBill = bill; cart = []; $('discount').value = '';
+  renderTiles(); renderCart(); showLastBill();
+  msg('Bill #' + bill.no + ' saved: ' + fmt(bill.total));
+}
+function showLastBill() {
+  if (!lastBill) { $('lastBill').innerHTML = ''; return; }
+  $('lastBill').innerHTML = `<div class="muted">Last bill: #${lastBill.no} &nbsp; <b>${fmt(lastBill.total)}</b> &nbsp; <button onclick="printBillById('${lastBill.id}')">Print receipt</button></div>`;
+}
+function printBillById(id) { const b = db.sales.find(s => s.id === id); if (b) printBill(b); }
+/* Compact receipt: no empty margins, no big headings, so very little paper is used */
+function receiptInner(b) {
+  return `<div class="rc"><div class="c big">${esc(db.shop)}</div>
+    <div class="c">Bill #${b.no} &nbsp; ${dmy(b.date)} ${b.time}</div><div class="ln"></div>
+    ${b.items.map(i => `<div>${esc(i.name)}</div><div class="row"><span>${i.qty} x ${i.price}</span><span>${i.price * i.qty}</span></div>`).join('')}
+    <div class="ln"></div>
+    ${b.discount ? `<div class="row"><span>Subtotal</span><span>${b.subtotal}</span></div><div class="row"><span>Discount</span><span>-${b.discount}</span></div>` : ''}
+    <div class="row tot"><span>TOTAL</span><span>${fmt(b.total)}</span></div>
+    <div class="c small">Thank you! Visit again</div></div>`;
+}
+function setPrintCss(mode) {
+  let page, rules;
+  if (mode === 'grid') {          // many small slips on A4, to cut afterwards
+    page = '@page{size:A4;margin:8mm}';
+    rules = 'body>#receipt{width:auto} #receipt .slipgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:4mm} #receipt .slip{border:1px dashed #555;padding:3mm;break-inside:avoid;font-size:11px}';
+  } else if (mode === 'a4') {     // one slip on a normal sheet
+    page = '@page{size:A4;margin:10mm}';
+    rules = 'body>#receipt{width:75mm}';
+  } else {                        // thermal roll: page has no margin, width of the roll
+    const w = mode === '58' ? 48 : 72;
+    page = '@page{margin:0}';
+    rules = `body>#receipt{width:${mode === '58' ? 58 : 80}mm;padding:3mm ${(mode === '58' ? 5 : 4)}mm 6mm} #receipt .rc{max-width:${w}mm}`;
+  }
+  $('pageStyle').textContent = page + '@media print{' + rules + '}';
+}
+function printBill(b) {
+  setPrintCss(db.paper || '80');
+  $('receipt').innerHTML = receiptInner(b);
+  window.print();
+}
+function printDay() {
+  const D = $('repDate').value;
+  const bills = db.sales.filter(s => s.date === D).sort((a, b) => billTs(a) - billTs(b) || a.no - b.no);
+  if (!bills.length) { msg('No bills on this date'); return; }
+  setPrintCss('grid');
+  $('receipt').innerHTML = '<div class="slipgrid">' + bills.map(b => '<div class="slip">' + receiptInner(b) + '</div>').join('') + '</div>';
+  window.print();
+}
+function savePaper() { db.paper = $('paperSel').value; save(); msg('Receipt paper saved'); }
+
+/* ---------- Inventory ---------- */
+function logStock(catId, delta, note) { db.stockLog.push({ date: ymd(new Date()), catId, delta, note }); }
+
+function addCat(e) {
+  e.preventDefault();
+  const name = $('nName').value.trim();
+  const price = parseFloat($('nPrice').value);
+  const qty = parseInt($('nQty').value, 10) || 0;
+  if (!name) { msg('Enter a category name'); return; }
+  if (isNaN(price) || price < 0) { msg('Enter a valid price'); return; }
+  if (db.cats.some(c => c.name.toLowerCase() === name.toLowerCase())) { msg('This category already exists. Use "Add stock" below.'); return; }
+  const c = { id: uid(), name, price, qty: Math.max(0, qty) };
+  db.cats.push(c);
+  if (c.qty > 0) logStock(c.id, c.qty, 'opening');
+  save();
+  $('nName').value = ''; $('nPrice').value = ''; $('nQty').value = '';
+  renderInventory(); msg('Added: ' + name);
+}
+function renderInventory() {
+  const pcs = db.cats.reduce((a, c) => a + c.qty, 0);
+  const val = db.cats.reduce((a, c) => a + c.qty * c.price, 0);
+  $('invSummary').textContent = db.cats.length ? `${db.cats.length} categories · ${pcs} pieces in stock · stock value at selling price ${fmt(val)}` : '';
+  if (!db.cats.length) { $('invTable').innerHTML = '<p class="muted">No categories yet. Add one above.</p>'; return; }
+  $('invTable').innerHTML = '<table><tr><th>Category</th><th>Price (₹)</th><th>In stock</th><th>Received new stock?</th><th></th></tr>' +
+    db.cats.map(c => `<tr>
+      <td><input value="${esc(c.name)}" style="width:100%" onchange="renameCat('${c.id}',this.value)"></td>
+      <td><input type="number" min="0" step="any" class="num" value="${c.price}" onchange="setCatPrice('${c.id}',this.value)"></td>
+      <td><input type="number" min="0" class="sm" value="${c.qty}" onchange="setStock('${c.id}',this.value)"> ${c.qty <= 0 ? '<span class="low">OUT</span>' : (c.qty <= LOW ? '<span class="low">low</span>' : '')}</td>
+      <td><input type="number" min="1" class="sm" id="add_${c.id}" placeholder="Qty"> <button onclick="addStock('${c.id}')">+ Add stock</button></td>
+      <td><button class="danger" onclick="delCat('${c.id}')">Delete</button></td></tr>`).join('') + '</table>' +
+    '<p class="muted">Tip: the "In stock" box can also be edited directly if your physical count differs.</p>';
+}
+function renameCat(id, v) {
+  v = v.trim(); const c = cat(id);
+  if (!v) { msg('Name cannot be empty'); renderInventory(); return; }
+  c.name = v; save(); msg('Renamed');
+}
+function setCatPrice(id, v) {
+  v = parseFloat(v); const c = cat(id);
+  if (isNaN(v) || v < 0) { msg('Invalid price'); renderInventory(); return; }
+  c.price = v; save(); msg('Price updated for ' + c.name + ' (applies to new bills)');
+}
+function setStock(id, v) {
+  v = parseInt(v, 10); const c = cat(id);
+  if (isNaN(v) || v < 0) { msg('Invalid quantity'); renderInventory(); return; }
+  const d = v - c.qty; if (d === 0) return;
+  c.qty = v; logStock(id, d, 'adjust'); save(); renderInventory(); msg('Stock updated');
+}
+function addStock(id) {
+  const v = parseInt($('add_' + id).value, 10); const c = cat(id);
+  if (!v || v <= 0) { msg('Enter how many pieces were received'); return; }
+  c.qty += v; logStock(id, v, 'received'); save(); renderInventory(); msg('Added ' + v + ' to ' + c.name);
+}
+function delCat(id) {
+  const c = cat(id);
+  if (!confirm('Delete category "' + c.name + '"? Past bills will be kept.')) return;
+  db.cats = db.cats.filter(x => x.id !== id);
+  cart = cart.filter(l => l.id !== id);
+  save(); renderInventory();
+}
+
+/* ---------- Daily report ---------- */
+function setToday() { $('repDate').value = ymd(new Date()); renderReport(); }
+function shiftDay(n) {
+  const v = $('repDate').value || ymd(new Date());
+  const [y, m, d] = v.split('-').map(Number);
+  $('repDate').value = ymd(new Date(y, m - 1, d + n)); renderReport();
+}
+function soldQty(catId, pred) {
+  let n = 0;
+  db.sales.forEach(s => { if (pred(s.date)) s.items.forEach(i => { if (i.catId === catId) n += i.qty; }); });
+  return n;
+}
+function soldAmt(catId, pred) {
+  let n = 0;
+  db.sales.forEach(s => { if (pred(s.date)) s.items.forEach(i => { if (i.catId === catId) n += i.qty * i.price; }); });
+  return n;
+}
+function addedQty(catId, pred) {
+  // the first stock count typed when a category is created is the starting stock, not "added" stock
+  return db.stockLog.filter(e => e.catId === catId && e.note !== 'opening' && pred(e.date)).reduce((a, e) => a + e.delta, 0);
+}
+function renderReport() {
+  const D = $('repDate').value; if (!D) return;
+  const on = d => d === D, after = d => d > D;
+  const bills = db.sales.filter(s => s.date === D);
+  const net = bills.reduce((a, b) => a + b.total, 0);
+  const disc = bills.reduce((a, b) => a + b.discount, 0);
+  const pcs = bills.reduce((a, b) => a + b.items.reduce((x, i) => x + i.qty, 0), 0);
+  $('repCards').innerHTML =
+    `<div class="card">Total sales<b>${fmt(net)}</b></div><div class="card">Bills<b>${bills.length}</b></div><div class="card">Pieces sold<b>${pcs}</b></div>` +
+    (disc ? `<div class="card">Discounts given<b>${fmt(disc)}</b></div>` : '');
+
+  if (!db.cats.length) $('repStock').innerHTML = '<p class="muted">No categories.</p>';
+  else {
+    let rows = '', tS = 0, tR = 0;
+    db.cats.forEach(c => {
+      const closing = c.qty - addedQty(c.id, after) + soldQty(c.id, after);
+      const s = soldQty(c.id, on), a = addedQty(c.id, on);
+      const opening = closing + s - a, rev = soldAmt(c.id, on);
+      tS += s; tR += rev;
+      rows += `<tr><td>${esc(c.name)}</td><td class="r">${opening}</td><td class="r">${a > 0 ? '+' + a : a}</td><td class="r"><b>${s}</b></td><td class="r"><b>${closing}</b></td><td class="r">${fmt(rev)}</td></tr>`;
+    });
+    $('repStock').innerHTML = `<table><tr><th>Category</th><th class="r">Start of day</th><th class="r">Stock added</th><th class="r">Sold</th><th class="r">End of day</th><th class="r">Sales (before discount)</th></tr>${rows}
+      <tr><th>Total</th><th></th><th></th><th class="r">${tS}</th><th></th><th class="r">${fmt(tR)}</th></tr></table>`;
+  }
+
+  $('repBills').innerHTML = bills.length ? '<table><tr><th>Bill</th><th>Time</th><th>Items</th><th class="r">Total</th><th></th></tr>' +
+    bills.slice().sort((a, b) => billTs(b) - billTs(a) || b.no - a.no).map(b => `<tr><td>#${b.no}${b.back ? '<br><small>(prev billing)</small>' : ''}</td><td>${b.time}</td>
+      <td>${b.items.map(i => esc(i.name) + ' × ' + i.qty + ' @ ' + i.price).join('<br>')}${b.discount ? '<br><i>Discount ' + fmt(b.discount) + '</i>' : ''}</td>
+      <td class="r">${fmt(b.total)}</td>
+      <td><button onclick="printBillById('${b.id}')">Print</button> <button class="danger" onclick="voidBill('${b.id}')">Cancel bill</button></td></tr>`).join('') + '</table>'
+    : '<p class="muted">No bills on this date.</p>';
+}
+function voidBill(id) {
+  const b = db.sales.find(s => s.id === id); if (!b) return;
+  if (!confirm('Cancel bill #' + b.no + ' (' + fmt(b.total) + ')? The pieces will go back into stock.')) return;
+  b.items.forEach(i => {
+    const c = cat(i.catId); if (c) c.qty += i.qty;
+    // later bills had one fewer piece left on record than they would now
+    db.sales.forEach(s => { if (isLater(s, b)) s.items.forEach(x => { if (x.catId === i.catId && typeof x.left === 'number') x.left += i.qty; }); });
+  });
+  db.sales = db.sales.filter(s => s.id !== id);
+  if (lastBill && lastBill.id === id) { lastBill = null; showLastBill(); }
+  save(); renderReport(); msg('Bill cancelled and stock restored');
+}
+
+/* ---------- Calculator ---------- */
+let cx = '', cprev = '', justEval = false;
+const KEYS = [['C','C','op'],['⌫','B','op'],['%','%','op'],['÷','/','op'],
+              ['7','7'],['8','8'],['9','9'],['×','*','op'],
+              ['4','4'],['5','5'],['6','6'],['−','-','op'],
+              ['1','1'],['2','2'],['3','3'],['+','+','op'],
+              ['0','0'],['.','.'],['=','=','eq'],['','',''] ];
+$('cKeys').innerHTML = KEYS.filter(k => k[0]).map(k => `<button class="${k[2] || ''}" onclick="calcKey('${k[1]}')" style="${k[1] === '=' ? 'grid-column: span 2' : ''}">${k[0]}</button>`).join('');
+function calcEval(s) {
+  try {
+    s = s.replace(/[+\-*/]+$/, '');
+    if (!s || !/^[0-9+\-*/.]+$/.test(s)) return null;
+    const r = Function('"use strict";return (' + s + ')')();
+    if (!isFinite(r)) return null;
+    return parseFloat(r.toFixed(10));
+  } catch (e) { return null; }
+}
+function calcPercent() {
+  const m = cx.match(/^(.*[+\-*/])(\d+\.?\d*)$/);
+  if (m) {
+    const left = m[1], op = left.slice(-1), b = parseFloat(m[2]);
+    if (op === '+' || op === '-') {
+      const base = calcEval(left.slice(0, -1));
+      if (base !== null) { cx = left + String(parseFloat((base * b / 100).toFixed(10))); return; }
+    }
+    cx = left + String(parseFloat((b / 100).toFixed(10))); return;
+  }
+  if (/^\d+\.?\d*$/.test(cx)) cx = String(parseFloat((parseFloat(cx) / 100).toFixed(10)));
+}
+function calcKey(k) {
+  const isOp = '+-*/'.includes(k) && k.length === 1;
+  if (k === 'C') { cx = ''; cprev = ''; justEval = false; }
+  else if (k === 'B') { cx = cx.slice(0, -1); justEval = false; }
+  else if (k === '=') {
+    if (!cx) return;
+    const r = calcEval(cx);
+    if (r === null) { cprev = 'Error'; cx = ''; }
+    else { cprev = cx.replace(/\*/g, '×').replace(/\//g, '÷') + ' ='; cx = String(r); }
+    justEval = true;
+  }
+  else if (k === '%') { calcPercent(); justEval = false; }
+  else if (isOp) {
+    justEval = false;
+    if (!cx) { if (k === '-') cx = '-'; }
+    else if (cx === '-') { /* ignore */ }
+    else { if ('+-*/'.includes(cx.slice(-1))) cx = cx.slice(0, -1); cx += k; }
+  }
+  else if (k === '.') {
+    if (justEval) { cx = ''; justEval = false; }
+    const m = cx.match(/[\d.]*$/)[0];
+    if (m.includes('.')) return;
+    cx += m === '' ? '0.' : '.';
+  }
+  else {  // digit
+    if (justEval) { cx = ''; cprev = ''; justEval = false; }
+    const m = cx.match(/[\d.]*$/)[0];
+    if (m === '0') cx = cx.slice(0, -1);
+    cx += k;
+  }
+  calcRender();
+}
+function calcRender() {
+  $('cDisp').textContent = cx ? cx.replace(/\*/g, '×').replace(/\//g, '÷') : '0';
+  $('cPrev').textContent = cprev;
+}
+document.addEventListener('keydown', e => {
+  if (curTab !== 'calc') return;
+  if (e.target.tagName === 'INPUT') return;
+  const k = e.key;
+  if (/^[0-9]$/.test(k) || '+-*/.'.includes(k)) calcKey(k);
+  else if (k === 'Enter' || k === '=') { e.preventDefault(); calcKey('='); }
+  else if (k === 'Backspace') calcKey('B');
+  else if (k === 'Escape' || k === 'c' || k === 'C') calcKey('C');
+  else if (k === '%') calcKey('%');
+});
+
+/* ---------- Settings & backup ---------- */
+function saveShopName() {
+  const v = $('shopName').value.trim(); if (!v) return;
+  db.shop = v; save(); renderTitle(); msg('Saved');
+}
+function download(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(text instanceof Blob ? text : new Blob([text], { type }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+function exportData() { download('bagshop-backup-' + ymd(new Date()) + '.json', JSON.stringify(db, null, 1), 'application/json'); }
+function importData(inp) {
+  const f = inp.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    let d;
+    try {
+      d = JSON.parse(r.result);
+      if (!d || !Array.isArray(d.cats) || !Array.isArray(d.sales)) throw new Error('bad');
+    } catch (e) { alert('This file is not a valid backup.'); inp.value = ''; return; }
+    const had = db.cats.length || db.sales.length;
+    const q = 'Restore this backup?\n\nBackup file:  ' + (d.shop || '') + ' - ' + d.cats.length + ' categories, ' + d.sales.length + ' bills' +
+      (had ? '\nCurrently here:  ' + db.cats.length + ' categories, ' + db.sales.length + ' bills  (these will be REPLACED)' : '');
+    if (!confirm(q)) { inp.value = ''; return; }
+    try {
+      db = Object.assign(defaults(), d); cart = []; lastBill = null;
+      modeState.billing = { cart: [], disc: '' }; modeState.prev = { cart: [], disc: '' };
+      save();                                   // in shop-computer mode a failed save shows its own message and keeps the old data
+      renderTitle(); showTab('billing'); msg('Backup restored: ' + db.cats.length + ' categories, ' + db.sales.length + ' bills');
+    } catch (e) { /* save() already told the person what went wrong */ }
+    inp.value = '';
+  };
+  r.readAsText(f);
+}
+/* ---------- Excel (.xlsx) reports, built right in the browser ---------- */
+const CRC_T = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function zipStore(files) {
+  const enc = new TextEncoder(), parts = [], cd = []; let off = 0;
+  const now = new Date();
+  const dt = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  const dd = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  files.forEach(f => {
+    const nm = enc.encode(f.name), data = enc.encode(f.text), crc = crc32(data);
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
+    lh.setUint16(10, dt, true); lh.setUint16(12, dd, true); lh.setUint32(14, crc, true);
+    lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, nm.length, true); lh.setUint16(28, 0, true);
+    parts.push(new Uint8Array(lh.buffer), nm, data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true);
+    ch.setUint16(12, dt, true); ch.setUint16(14, dd, true); ch.setUint32(16, crc, true);
+    ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, nm.length, true);
+    ch.setUint32(42, off, true);
+    cd.push(new Uint8Array(ch.buffer), nm);
+    off += 30 + nm.length + data.length;
+  });
+  const cdSize = cd.reduce((a, p) => a + p.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, cdSize, true); end.setUint32(16, off, true);
+  return new Blob([...parts, ...cd, new Uint8Array(end.buffer)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+const xe = s => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function colName(n) { let s = ''; n++; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
+// cell: string | number | null | {v, s}   (s: 1 = header, 2 = bold)
+function sheetXml(rows, widths) {
+  let x = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+    '<sheetFormatPr defaultRowHeight="15"/><cols>' + widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('') + '</cols><sheetData>';
+  rows.forEach((r, ri) => {
+    x += `<row r="${ri + 1}">`;
+    r.forEach((c, ci) => {
+      if (c === null || c === undefined || c === '') return;
+      const ref = colName(ci) + (ri + 1);
+      const v = (typeof c === 'object') ? c.v : c, s = (typeof c === 'object' && c.s) ? ` s="${c.s}"` : '';
+      if (typeof v === 'number') x += `<c r="${ref}"${s}><v>${v}</v></c>`;
+      else x += `<c r="${ref}" t="inlineStr"${s}><is><t xml:space="preserve">${xe(v)}</t></is></c>`;
+    });
+    x += '</row>';
+  });
+  return x + '</sheetData></worksheet>';
+}
+function buildXlsx(sheets) {   // sheets: [{name, rows, widths}]
+  const files = [
+    { name: '[Content_Types].xml', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + sheets.map((s, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('') + '</Types>' },
+    { name: '_rels/.rels', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+    { name: 'xl/workbook.xml', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + sheets.map((s, i) => `<sheet name="${xe(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('') + '</sheets></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('') + `<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
+    { name: 'xl/styles.xml', text: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9E2F0"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>' }
+  ];
+  sheets.forEach((s, i) => files.push({ name: `xl/worksheets/sheet${i + 1}.xml`, text: sheetXml(s.rows, s.widths) }));
+  return zipStore(files);
+}
+const dmy = d => d.split('-').reverse().join('-');
+function makeReportBlob(from, to) {
+  const bills = db.sales.filter(s => s.date >= from && s.date <= to).sort((a, b) => billTs(a) - billTs(b) || a.no - b.no);
+  if (!bills.length) return null;
+  const H = t => ({ v: t, s: 1 }), B = t => ({ v: t, s: 2 });
+  // Sheet 1: sales
+  const rows = [['Bill No', 'Date', 'Time', 'Item (Category)', 'Price', 'Qty Sold', 'Amount', 'Qty Left (after this sale)', 'Bill Discount', 'Bill Total'].map(H)];
+  let tq = 0, ta = 0, td = 0, tt = 0;
+  bills.forEach(b => b.items.forEach((i, idx) => {
+    const first = idx === 0;
+    rows.push([b.no, dmy(b.date), b.time, i.name, i.price, i.qty, i.price * i.qty,
+      typeof i.left === 'number' ? i.left : '', first ? b.discount : '', first ? b.total : '']);
+    tq += i.qty; ta += i.price * i.qty;
+    if (first) { td += b.discount; tt += b.total; }
+  }));
+  rows.push([]);
+  rows.push([B('TOTAL'), '', '', '', '', B(tq), B(ta), '', B(td), B(tt)]);
+  // Sheet 2: summary per category
+  const inR = d => d >= from && d <= to, fromOn = d => d >= from, afterTo = d => d > to;
+  const sum = [['Category', 'Stock at start', 'Stock added', 'Qty Sold', 'Stock at end', 'Sales amount (before discount)'].map(H)];
+  let sS = 0, sA = 0, sR = 0;
+  db.cats.forEach(c => {
+    const opening = c.qty - addedQty(c.id, fromOn) + soldQty(c.id, fromOn);
+    const closing = c.qty - addedQty(c.id, afterTo) + soldQty(c.id, afterTo);
+    const s = soldQty(c.id, inR), a = addedQty(c.id, inR), r = soldAmt(c.id, inR);
+    sS += s; sA += a; sR += r;
+    sum.push([c.name, opening, a, s, closing, r]);
+  });
+  sum.push([]);
+  sum.push([B('TOTAL'), '', B(sA), B(sS), '', B(sR)]);
+  sum.push([B('Discounts given'), '', '', '', '', B(td)]);
+  sum.push([B('Net sales'), '', '', '', '', B(tt)]);
+  sum.push([]);
+  sum.push(['Period: ' + dmy(from) + ' to ' + dmy(to) + '   |   Bills: ' + bills.length + '   |   ' + db.shop]);
+  return buildXlsx([
+    { name: 'Sales', rows, widths: [9, 12, 10, 28, 9, 10, 11, 24, 14, 12] },
+    { name: 'Summary', rows: sum, widths: [28, 15, 13, 10, 13, 30] }
+  ]);
+}
+function downloadReport(from, to, fname) {
+  if (!from || !to) { msg('Please select the date first'); return; }
+  if (from > to) { msg('"From" date must be before "To" date'); return; }
+  const blob = makeReportBlob(from, to);
+  if (!blob) { msg('No sales found for this period'); return; }
+  download(fname + '.xlsx', blob);
+}
+function initExcel() {
+  const t = ymd(new Date());
+  if (!$('xDay').value) $('xDay').value = t;
+  if (!$('xMonth').value) $('xMonth').value = t.slice(0, 7);
+  if (!$('xFrom').value) $('xFrom').value = t.slice(0, 8) + '01';
+  if (!$('xTo').value) $('xTo').value = t;
+}
+function dlDay() { const d = $('xDay').value; downloadReport(d, d, 'bagshop-sales-' + d); }
+function dlMonth() {
+  const m = $('xMonth').value; if (!m) { msg('Please select a month'); return; }
+  const [y, mo] = m.split('-').map(Number);
+  downloadReport(m + '-01', m + '-' + z(new Date(y, mo, 0).getDate()), 'bagshop-sales-' + m);
+}
+function dlRange() { const f = $('xFrom').value, t = $('xTo').value; downloadReport(f, t, 'bagshop-sales-' + f + '_to_' + t); }
+function dlAll() {
+  if (!db.sales.length) { msg('No sales yet'); return; }
+  const ds = db.sales.map(s => s.date).sort();
+  downloadReport(ds[0], ds[ds.length - 1], 'bagshop-all-sales-' + ymd(new Date()));
+}
+function eraseAll() {
+  if (!confirm('Erase ALL categories, stock and sales history? This cannot be undone.')) return;
+  if (!confirm('Are you really sure? Download a backup first if unsure.')) return;
+  db = defaults(); cart = []; lastBill = null; save(); renderTitle(); showTab('billing');
+}
+
+/* ---------- Shared data: keep every device up to date ---------- */
+function renderConn() {
+  const el = $('conn');
+  if (!serverMode) { el.textContent = ''; return; }
+  el.textContent = serverUp ? '● Connected to shop computer' : '○ Shop computer not reachable';
+  el.style.color = serverUp ? '#9be29b' : '#ffb3b3';
+}
+function refreshView() {
+  cart = cart.filter(l => cat(l.id));
+  Object.keys(modeState).forEach(k => { modeState[k].cart = modeState[k].cart.filter(l => cat(l.id)); });
+  renderTitle(); showTab(curTab);
+}
+function pollServer() {
+  if (!serverMode || document.hidden) return;
+  const x = new XMLHttpRequest();
+  x.open('GET', '/api/version'); x.setRequestHeader('X-Pin', getPin());
+  x.onload = () => {
+    if (x.status !== 200) return;
+    let v; try { v = JSON.parse(x.responseText).version; } catch (e) { return; }
+    serverUp = true; renderConn();
+    if (v !== serverVersion) pullLatest();
+  };
+  x.onerror = () => { serverUp = false; renderConn(); };
+  x.send();
+}
+function pullLatest() {
+  const a = document.activeElement;
+  if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) { pendingPull = true; return; }   // do not disturb typing
+  let x; try { x = xhr('GET', '/api/data'); } catch (e) { return; }
+  if (x.status !== 200) return;
+  const r = JSON.parse(x.responseText);
+  db = Object.assign(defaults(), r.db || {}); serverVersion = r.version; lastGood = JSON.stringify(db);
+  refreshView();
+}
+document.addEventListener('focusout', () => { if (pendingPull) { pendingPull = false; setTimeout(pullLatest, 300); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pollServer(); });
+setInterval(pollServer, 8000);
+
+/* ---------- Start ---------- */
+renderTitle(); calcRender(); renderConn(); showTab('billing');
+if (!storageOK) msg('Warning: data cannot be saved in this browser. Use Download backup.');
+if (conn0.mode === 'offline') alert('Cannot reach the shop computer.\n\nCheck that it is switched on and the server window is open, then reload this page.');
+</script>
+</body>
+</html>

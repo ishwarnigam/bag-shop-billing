@@ -1,0 +1,9 @@
+# Shop data and settings: never upload these
+bagshop-data.json
+bagshop-data.json.tmp
+pin.txt
+backup-folders.txt
+backup-log.txt
+backups/
+*.tmp
+__pycache__/
