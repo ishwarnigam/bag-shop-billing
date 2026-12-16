@@ -19,21 +19,24 @@ ONE-TIME SETUP (about 10 minutes)
 
 2. Put the files in a folder
    - Right-click the zip file -> Extract All. Open the folder. It contains:
-       bag-shop-billing-6th-iteration.html
+       bag-shop-billing-7th-iteration.html
        server.py
        start-bagshop.bat
+       set-pin.bat   (owner only: choose or change the PIN)
        README.txt   (this file)
-     (after the first start, the program creates pin.txt, backup-folders.txt and bagshop-data.json)
+     (after the first start, the program creates pin.hash, backup-folders.txt and bagshop-data.json)
    - Keep all of them together. You can move the folder, for example to C:\BagShop
 
 3. Start the server
    - Double-click  start-bagshop.bat
+   - The very first time, the black window asks you to choose a PIN (type it twice). Choose something
+     other people cannot guess. It is stored scrambled, so nobody can read it back from a file.
    - A black window opens and shows two addresses. Keep this window open (you can minimise it).
    - The first time, Windows asks about the firewall. Tick "Private networks" and click "Allow access".
 
 4. Open the website on the POS computer
    - In Chrome type:   http://localhost:8000
-   - It asks for a PIN. The starting PIN is 1234.
+   - It asks for the PIN you chose in step 3.
 
 5. Open it on your phone
    - Connect the phone to the shop Wi-Fi (not mobile data).
@@ -43,9 +46,10 @@ ONE-TIME SETUP (about 10 minutes)
 
 IMPORTANT SETTINGS
 ------------------
-Change the PIN
-   Open pin.txt (in the same folder) with Notepad, type your new PIN, save.
-   Devices will ask for the new PIN the next time they connect.
+Change the PIN  (owner only)
+   Double-click set-pin.bat (on a locked-down computer: right-click -> Run as administrator),
+   type the new PIN twice. Devices will ask for the new PIN the next time they connect.
+   After 8 wrong PIN tries, that device is blocked for 5 minutes.
 
 Keep the phone address from changing
    The router can give the computer a new address after a restart, and then the old address
@@ -59,6 +63,7 @@ Start automatically when the computer starts
    - Press the Windows key + R, type   shell:startup   and press Enter.
    - Right-click start-bagshop.bat -> Show more options -> Send to -> Desktop (create shortcut).
    - Move that shortcut into the Startup folder that opened.
+   - Right-click the shortcut -> Properties -> Run: Minimized, so the black window stays out of the way.
 
 Stop the computer from sleeping
    - Windows Settings -> System -> Power -> Screen and sleep.
@@ -66,10 +71,68 @@ Stop the computer from sleeping
    If the computer sleeps, the phone cannot connect.
 
 
+SECURING THE POS COMPUTER  (recommended for a shop counter)
+-----------------------------------------------------------
+A desktop shortcut does not hide anything: anyone can right-click it -> "Open file location" and see
+the folder. Hiding the folder does not protect it either. What really protects the PIN and the program
+is Windows itself: separate accounts, plus a locked program folder. About 15 minutes, once.
+
+1. Two Windows accounts
+   - Owner account: Administrator, with a strong password that only you know.
+   - Counter account: "Standard user", used every day at the POS.
+     (Windows Settings -> Accounts -> Other users -> Add account; then change the account type to
+     Standard user.) Staff sign in with the counter account, never with the owner account.
+
+2. Install Python for ALL users
+   - While running the Python installer choose "Customize installation" and tick
+     "Install for all users" (the first screen: also tick "Add python.exe to PATH").
+     Otherwise the counter account cannot start the program.
+
+3. Two folders
+   - C:\BagShop       = the program (extract the zip here, not on the Desktop or in Documents).
+   - C:\BagShopData   = the shop data. Create this empty folder.
+   - In C:\BagShop make a text file called  data-folder.txt  with ONE line:   C:\BagShopData
+   - If you already have data: close the server window, then move  bagshop-data.json  and the
+     "backups" folder into C:\BagShopData.
+
+4. Lock the program folder  (do this while signed in as the OWNER)
+   - Right-click C:\BagShop -> Properties -> Security -> Edit.
+   - Click "Users": tick ONLY "Read & execute", "List folder contents" and "Read". Untick Modify and Write.
+   - If "Authenticated Users" is in the list, do the same for it (or remove it).
+   - OK. Now the counter account can run the program but cannot change server.py, the page, the
+     PIN or backup-folders.txt, and cannot swap in a copy without a PIN check.
+   - C:\BagShopData stays writable for the counter account (the program must save bills there).
+
+5. Choose the PIN as the owner
+   - Right-click set-pin.bat -> Run as administrator -> type the owner password if asked -> type the
+     PIN twice. Do this BEFORE the counter account first starts the program.
+   - The PIN is stored scrambled in pin.hash. Staff cannot read it, and cannot change it
+     (they get "access denied").
+
+6. Automatic backups
+   - As the owner, edit backup-folders.txt (inside the locked C:\BagShop folder) and add your pen
+     drive / OneDrive / Google Drive folder. Staff cannot remove it.
+
+7. The shortcut for staff
+   - Right-click start-bagshop.bat -> Show more options -> Send to -> Desktop (create shortcut).
+   - Right-click the shortcut -> Properties -> Run: Minimized -> OK.
+   - Staff double-click the shortcut. If the black window is closed by mistake, the phone loses
+     connection: just start the shortcut again, no data is lost.
+
+What this does NOT protect (please know this)
+   - Staff who know the PIN can use every function in the program, including Cancel bill, Delete
+     category and Restore from backup. Give the PIN only to people you trust with that.
+   - The counter account can still delete files inside C:\BagShopData. That is why the automatic
+     backup to a pen drive / cloud folder matters: keep the pen drive somewhere safe, and check
+     the cloud copy now and then.
+   - Anyone who knows the owner password, or who can start the computer from another system,
+     can get around these protections. Windows BitLocker (disk encryption) helps against that.
+   - Lock the screen (Windows key + L) whenever you leave the counter.
+
 YOUR DATA AND BACKUPS  (please read - this protects a year of records)
 ---------------------------------------------------------------------
 Where the data lives
-- All data is in ONE file on the POS computer:  bagshop-data.json  (same folder as server.py).
+- All data is in ONE file on the POS computer:  bagshop-data.json  (same folder as server.py, or the folder named in data-folder.txt).
   It is NOT in browser cookies. Clearing the browser or using a different phone cannot erase it.
 - Every save is written safely (to a temporary file first), so a power cut in the middle of a
   save cannot damage the data.
@@ -120,7 +183,7 @@ Moving your old data into the shop computer (do this ONCE, before billing on the
 
 Updating to a newer version later
    Extract the new zip INTO THE SAME FOLDER and replace the files. Your data (bagshop-data.json),
-   pin.txt, backup-folders.txt and the backups folder are not in the zip, so they stay as they are.
+   pin.hash, backup-folders.txt, data-folder.txt and your data are not in the zip, so they stay as they are.
    Then close the black window and start start-bagshop.bat again.
 
 If two people bill at the same moment
@@ -142,7 +205,11 @@ The black window says the port is in use
    The server is probably already running in another window. Close it, or use that one.
 
 Forgot the PIN
-   Open pin.txt in Notepad. The PIN is written there.
+   The PIN cannot be read back (it is stored scrambled). The owner chooses a new one: right-click
+   set-pin.bat -> Run as administrator. Your data is not affected.
+
+Page says "Too many wrong PIN attempts"
+   Wait 5 minutes and try again with the correct PIN.
 
 The website only works inside the shop. To use it from home as well, ask me and we can set up
 a safe private link.

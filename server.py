@@ -8,34 +8,69 @@ Run this on the POS computer. It
 
 Needs only Python 3 (nothing else to install).  Usage:  python server.py [port]
 """
+import getpass
 import glob
+import hashlib
 import hmac
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
 import sys
 import threading
+import time
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA_FILE = os.path.join(HERE, 'bagshop-data.json')
-BACKUP_DIR = os.path.join(HERE, 'backups')
-PIN_FILE = os.path.join(HERE, 'pin.txt')
-PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
+
+
+def _data_dir():
+    """Where the shop data lives. Normally the same folder as this program; the owner can move it to a
+    separate folder (so this program folder can be locked) by writing that folder's path in data-folder.txt."""
+    p = os.path.join(HERE, 'data-folder.txt')
+    if os.path.exists(p):
+        with open(p, encoding='utf-8-sig') as f:
+            for line in f:
+                line = line.strip().strip('"')
+                if line and not line.startswith('#'):
+                    return line
+    return HERE
+
+
+DATA_DIR = _data_dir()
+DATA_FILE = os.path.join(DATA_DIR, 'bagshop-data.json')
+BACKUP_DIR = os.path.join(DATA_DIR, 'backups')
+PIN_FILE = os.path.join(HERE, 'pin.txt')            # old style: PIN written in plain text
+PIN_HASH_FILE = os.path.join(HERE, 'pin.hash')      # new style: PIN stored scrambled (set with set-pin.bat)
+_ARGS = [a for a in sys.argv[1:] if not a.startswith('--')]
+PORT = int(_ARGS[0]) if _ARGS else 8000
+FAILS = {}                                          # wrong-PIN attempts per device address
+FAIL_LOCK = threading.Lock()
+MAX_FAILS = 8
+FAIL_WINDOW = 600
+BLOCK_SECONDS = int(os.environ.get('BAGSHOP_BLOCK_SECONDS', '300'))
+OK_CACHE = set()
 MAX_BODY = 20 * 1024 * 1024
 KEEP_BACKUPS = 60
 LOCK = threading.Lock()
 BACKUP_FOLDERS_FILE = os.path.join(HERE, 'backup-folders.txt')
-BACKUP_LOG = os.path.join(HERE, 'backup-log.txt')
+BACKUP_LOG = os.path.join(DATA_DIR, 'backup-log.txt')
 BACKUP_INTERVAL = int(os.environ.get('BAGSHOP_BACKUP_SECONDS', '30'))   # how soon after a change the copy is made
 KEEP_EXTERNAL_DAYS = 400
 STATE = {'dirty': True, 'last_ok': {}, 'last_err': {}}
 
 
 def backup_folders():
+    try:
+        return _backup_folders()
+    except OSError:
+        return []
+
+
+def _backup_folders():
     """Folders listed in backup-folders.txt (one per line, # = comment). Created with a how-to on first run."""
     if not os.path.exists(BACKUP_FOLDERS_FILE):
         with open(BACKUP_FOLDERS_FILE, 'w', encoding='utf-8') as f:
@@ -135,14 +170,62 @@ def app_file():
     return max(files, key=num) if files else None
 
 
-def read_pin():
-    if not os.path.exists(PIN_FILE):
-        with open(PIN_FILE, 'w') as f:
-            f.write('1234')
-        print('\n  A PIN file was created with the starting PIN 1234.')
-        print('  Please change it: open pin.txt in Notepad, type a new PIN, save.\n')
-    with open(PIN_FILE) as f:
-        return f.read().strip()
+def hash_pin(pin):
+    salt = secrets.token_bytes(16)
+    h = hashlib.pbkdf2_hmac('sha256', pin.encode('utf-8'), salt, 200000)
+    return 'pbkdf2$200000$%s$%s' % (salt.hex(), h.hex())
+
+
+def check_pin_hash(pin, stored):
+    try:
+        _, iters, salt, h = stored.split('$')
+        calc = hashlib.pbkdf2_hmac('sha256', pin.encode('utf-8'), bytes.fromhex(salt), int(iters))
+        return hmac.compare_digest(calc.hex(), h)
+    except Exception:
+        return False
+
+
+def read_pin_secret():
+    """('hash', stored) or ('plain', pin) or None when no PIN has been set."""
+    try:
+        if os.path.exists(PIN_HASH_FILE):
+            with open(PIN_HASH_FILE, encoding='utf-8') as f:
+                return ('hash', f.read().strip())
+        if os.path.exists(PIN_FILE):
+            with open(PIN_FILE, encoding='utf-8-sig') as f:
+                return ('plain', f.read().strip())
+    except OSError:
+        pass
+    return None
+
+
+def set_pin_interactive():
+    print('  Choose the shop PIN (at least 4 characters). It is stored scrambled, nobody can read it back.')
+    for _ in range(3):
+        a = getpass.getpass('  New PIN: ').strip()
+        if len(a) < 4:
+            print('  Too short. Please use at least 4 characters.')
+            continue
+        b = getpass.getpass('  Type it again: ').strip()
+        if a != b:
+            print('  The two did not match. Try again.')
+            continue
+        try:
+            tmp = PIN_HASH_FILE + '.tmp'
+            with open(tmp, 'w', encoding='utf-8') as f:
+                f.write(hash_pin(a))
+            os.replace(tmp, PIN_HASH_FILE)
+            if os.path.exists(PIN_FILE):
+                os.remove(PIN_FILE)
+        except OSError as e:
+            print('  Could not save the PIN (%s).' % e)
+            print('  Changing the PIN needs the owner account: right-click set-pin.bat -> Run as administrator.')
+            return False
+        OK_CACHE.clear()
+        print('  PIN saved. Devices will ask for the new PIN the next time they connect.')
+        return True
+    print('  PIN not changed.')
+    return False
 
 
 def load_store():
@@ -193,11 +276,46 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _authed(self):
-        pin = read_pin()
-        if not pin:
-            return True
+        self._wait = 0
+        secret = read_pin_secret()
+        if secret is None:
+            return False
+        kind, val = secret
+        if kind == 'plain' and not val:
+            return True                                  # the owner chose "no PIN"
+        ip = self.client_address[0]
+        now = time.time()
+        with FAIL_LOCK:
+            rec = FAILS.get(ip)
+            if rec and rec[2] > now:                     # too many wrong guesses: blocked for a few minutes
+                self._wait = int(rec[2] - now) + 1
+                return False
         given = self.headers.get('X-Pin', '')
-        return hmac.compare_digest(given.encode('utf-8'), pin.encode('utf-8'))
+        if kind == 'plain':
+            good = hmac.compare_digest(given.encode('utf-8'), val.encode('utf-8'))
+        else:
+            ck = (val, hashlib.sha256(given.encode('utf-8')).hexdigest())
+            good = bool(given) and (ck in OK_CACHE or check_pin_hash(given, val))
+            if good:
+                OK_CACHE.add(ck)
+        with FAIL_LOCK:
+            if good:
+                FAILS.pop(ip, None)
+            elif given:                                  # an empty PIN only means "not typed yet", not a guess
+                rec = FAILS.get(ip)
+                if not rec or now - rec[1] > FAIL_WINDOW:
+                    rec = [0, now, 0]
+                rec[0] += 1
+                if rec[0] >= MAX_FAILS:
+                    rec[2] = now + BLOCK_SECONDS
+                    rec[0], rec[1] = 0, now
+                FAILS[ip] = rec
+        return good
+
+    def _deny(self):
+        if getattr(self, '_wait', 0):
+            return self._send(429, {'error': 'locked', 'seconds': self._wait})
+        return self._send(401, {'error': 'pin'})
 
     def do_GET(self):
         try:
@@ -210,7 +328,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, fh.read(), 'text/html; charset=utf-8')
             if path in ('/api/data', '/api/version'):
                 if not self._authed():
-                    return self._send(401, {'error': 'pin'})
+                    return self._deny()
                 with LOCK:
                     s = load_store()
                 if path == '/api/version':
@@ -227,7 +345,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path.split('?')[0] != '/api/data':
                 return self._send(404, b'Not found', 'text/plain')
             if not self._authed():
-                return self._send(401, {'error': 'pin'})
+                return self._deny()
             try:
                 n = int(self.headers.get('Content-Length', '0'))
             except ValueError:
@@ -291,7 +409,21 @@ def main():
         print('  ERROR: the data file bagshop-data.json could not be read (%s).' % e)
         print('  Please do not delete it. Copy it somewhere safe and ask for help; a daily copy is in the backups folder.')
         return
-    read_pin()
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+    except OSError as e:
+        print('  ERROR: cannot use the data folder %s (%s).' % (DATA_DIR, e))
+        return
+    if read_pin_secret() is None:
+        print('  No PIN has been set yet.')
+        if sys.stdin and sys.stdin.isatty():
+            if not set_pin_interactive():
+                return
+        else:
+            print('  Please run set-pin.bat once (owner account), then start again.')
+            return
+    elif not os.path.exists(PIN_HASH_FILE):
+        print('  NOTE: the PIN is saved as plain text in pin.txt. Owner: run set-pin.bat to store it scrambled.')
     try:
         srv = ThreadingHTTPServer(('0.0.0.0', PORT), Handler)
     except OSError as e:
@@ -299,7 +431,8 @@ def main():
         print('  Is the server already running in another window?')
         return
     print('  Using app file :', os.path.basename(f))
-    print('  Data file      : bagshop-data.json  (daily copies go to the "backups" folder)')
+    print('  Data file      :', DATA_FILE)
+    print('  (a daily copy of the previous day goes to the "backups" folder next to it)')
     folders = backup_folders()
     if folders:
         print('  Auto backup to :')
@@ -332,4 +465,7 @@ def main():
 
 
 if __name__ == '__main__':
+    if '--set-pin' in sys.argv:
+        print('\n  SET THE SHOP PIN\n  ----------------')
+        sys.exit(0 if set_pin_interactive() else 1)
     main()

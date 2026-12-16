@@ -130,6 +130,7 @@
           <div><span>Pieces</span><span id="tPieces">0</span></div>
           <div><span>Subtotal</span><span id="tSub">₹0</span></div>
           <div><span>Discount (₹)</span><input id="discount" type="number" min="0" class="num" oninput="updateTotals()"></div>
+          <div><span>Payment by <small class="muted">(optional)</small></span><select id="payBy"><option value="">- not selected -</option><option value="UPI">UPI</option><option value="Cash">Cash</option><option value="Other">Other</option></select></div>
           <div class="grand"><span>TOTAL</span><span id="tTotal">₹0</span></div>
         </div>
         <p>
@@ -250,10 +251,6 @@
       </p>
       <p class="muted">To download sales as Excel, use the <b>Excel Reports</b> tab.</p>
     </div>
-    <div class="box">
-      <h2>Danger zone</h2>
-      <button class="danger" onclick="eraseAll()">Erase all data</button>
-    </div>
   </section>
 
 </main>
@@ -291,6 +288,7 @@ function connect() {
   for (let tries = 0; tries < 5; tries++) {
     let x;
     try { x = xhr('GET', '/api/data'); } catch (e) { return { mode: 'offline' }; }
+    if (x.status === 429) return { mode: 'locked' };
     if (x.status === 401) {
       const p = prompt(tries ? 'Wrong PIN. Enter the shop PIN:' : 'Enter the shop PIN:');
       if (p === null) return { mode: 'denied' };
@@ -304,8 +302,10 @@ function connect() {
   return { mode: 'denied' };
 }
 const conn0 = connect();
-if (conn0.mode === 'denied') {
-  document.body.innerHTML = '<p style="font:18px Arial;padding:30px">The shop PIN is needed. Please reload this page and try again.</p>';
+if (conn0.mode === 'denied' || conn0.mode === 'locked') {
+  document.body.innerHTML = '<p style="font:18px Arial;padding:30px">' + (conn0.mode === 'locked'
+    ? 'Too many wrong PIN attempts. Please wait 5 minutes, then reload this page.'
+    : 'The shop PIN is needed. Please reload this page and try again.') + '</p>';
   throw new Error('PIN required');
 }
 serverMode = conn0.mode === 'server' || conn0.mode === 'offline';
@@ -389,11 +389,11 @@ function renderTitle() { $('shopTitle').textContent = db.shop; document.title = 
 let cart = [];       // {id, qty, price}
 let lastBill = null;
 let billMode = 'billing';                         // 'billing' (today) or 'prev' (previous date)
-const modeState = { billing: { cart: [], disc: '' }, prev: { cart: [], disc: '' } };
+const modeState = { billing: { cart: [], disc: '', pay: '' }, prev: { cart: [], disc: '', pay: '' } };
 function setBillMode(m) {                         // each mode keeps its own unfinished bill
   if (m === billMode) return;
-  modeState[billMode] = { cart, disc: $('discount').value };
-  billMode = m; cart = modeState[m].cart; $('discount').value = modeState[m].disc;
+  modeState[billMode] = { cart, disc: $('discount').value, pay: $('payBy').value };
+  billMode = m; cart = modeState[m].cart; $('discount').value = modeState[m].disc; $('payBy').value = modeState[m].pay || '';
 }
 function applyBillMode() {
   const p = billMode === 'prev';
@@ -448,7 +448,7 @@ function setPrice(i, v) {
   cart[i].price = v; renderCart();
 }
 function rm(i) { cart.splice(i, 1); renderCart(); }
-function clearCart() { cart = []; $('discount').value = ''; renderCart(); }
+function clearCart() { cart = []; $('discount').value = ''; $('payBy').value = ''; renderCart(); }
 
 function renderCart() {
   const el = $('cart');
@@ -507,14 +507,14 @@ function completePrevSale() {
   const bill = {
     id: uid(), no: db.nextBill++, date: ds, time: hm(when), ts: T, back: true,
     items: cart.map(l => ({ catId: l.id, name: cat(l.id).name, price: l.price, qty: l.qty, left: left[l.id] })),
-    subtotal: t.sub, discount: t.disc, total: t.total
+    subtotal: t.sub, discount: t.disc, total: t.total, pay: $('payBy').value
   };
   cart.forEach(l => {
     cat(l.id).qty -= l.qty;
     db.sales.forEach(s => { if (billTs(s) > T) s.items.forEach(i => { if (i.catId === l.id && typeof i.left === 'number') i.left -= l.qty; }); });
   });
   db.sales.push(bill); save();
-  lastBill = bill; cart = []; $('discount').value = '';
+  lastBill = bill; cart = []; $('discount').value = ''; $('payBy').value = '';
   renderTiles(); renderCart(); showLastBill();
   msg('Bill #' + bill.no + ' saved for ' + dmy(ds) + ': ' + fmt(bill.total));
 }
@@ -542,10 +542,10 @@ function completeSale() {
   const bill = {
     id: uid(), no: db.nextBill++, date: ymd(now), time: hm(now), ts: now.getTime(),
     items: cart.map(l => ({ catId: l.id, name: cat(l.id).name, price: l.price, qty: l.qty, left: cat(l.id).qty })),
-    subtotal: t.sub, discount: t.disc, total: t.total
+    subtotal: t.sub, discount: t.disc, total: t.total, pay: $('payBy').value
   };
   db.sales.push(bill); save();
-  lastBill = bill; cart = []; $('discount').value = '';
+  lastBill = bill; cart = []; $('discount').value = ''; $('payBy').value = '';
   renderTiles(); renderCart(); showLastBill();
   msg('Bill #' + bill.no + ' saved: ' + fmt(bill.total));
 }
@@ -562,6 +562,7 @@ function receiptInner(b) {
     <div class="ln"></div>
     ${b.discount ? `<div class="row"><span>Subtotal</span><span>${b.subtotal}</span></div><div class="row"><span>Discount</span><span>-${b.discount}</span></div>` : ''}
     <div class="row tot"><span>TOTAL</span><span>${fmt(b.total)}</span></div>
+    ${b.pay ? `<div class="row"><span>Paid by</span><span>${esc(b.pay)}</span></div>` : ''}
     <div class="c small">Thank you! Visit again</div></div>`;
 }
 function setPrintCss(mode) {
@@ -676,6 +677,18 @@ function addedQty(catId, pred) {
   // the first stock count typed when a category is created is the starting stock, not "added" stock
   return db.stockLog.filter(e => e.catId === catId && e.note !== 'opening' && pred(e.date)).reduce((a, e) => a + e.delta, 0);
 }
+const PAY_MODES = ['UPI', 'Cash', 'Other'];
+function payTotals(bills) {                        // [number of bills, amount] for each payment mode
+  const t = { UPI: [0, 0], Cash: [0, 0], Other: [0, 0], none: [0, 0] };
+  bills.forEach(b => { const k = PAY_MODES.includes(b.pay) ? b.pay : 'none'; t[k][0]++; t[k][1] += b.total; });
+  return t;
+}
+function payCards(bills) {
+  if (!bills.some(b => PAY_MODES.includes(b.pay))) return '';
+  const t = payTotals(bills);
+  return ['UPI', 'Cash', 'Other', 'none'].filter(k => t[k][0]).map(k =>
+    `<div class="card">${k === 'none' ? 'Payment not selected' : k}<b>${fmt(t[k][1])}</b></div>`).join('');
+}
 function renderReport() {
   const D = $('repDate').value; if (!D) return;
   const on = d => d === D, after = d => d > D;
@@ -685,7 +698,7 @@ function renderReport() {
   const pcs = bills.reduce((a, b) => a + b.items.reduce((x, i) => x + i.qty, 0), 0);
   $('repCards').innerHTML =
     `<div class="card">Total sales<b>${fmt(net)}</b></div><div class="card">Bills<b>${bills.length}</b></div><div class="card">Pieces sold<b>${pcs}</b></div>` +
-    (disc ? `<div class="card">Discounts given<b>${fmt(disc)}</b></div>` : '');
+    (disc ? `<div class="card">Discounts given<b>${fmt(disc)}</b></div>` : '') + payCards(bills);
 
   if (!db.cats.length) $('repStock').innerHTML = '<p class="muted">No categories.</p>';
   else {
@@ -701,10 +714,11 @@ function renderReport() {
       <tr><th>Total</th><th></th><th></th><th class="r">${tS}</th><th></th><th class="r">${fmt(tR)}</th></tr></table>`;
   }
 
-  $('repBills').innerHTML = bills.length ? '<table><tr><th>Bill</th><th>Time</th><th>Items</th><th class="r">Total</th><th></th></tr>' +
+  $('repBills').innerHTML = bills.length ? '<table><tr><th>Bill</th><th>Time</th><th>Items</th><th class="r">Total</th><th>Paid by</th><th></th></tr>' +
     bills.slice().sort((a, b) => billTs(b) - billTs(a) || b.no - a.no).map(b => `<tr><td>#${b.no}${b.back ? '<br><small>(prev billing)</small>' : ''}</td><td>${b.time}</td>
       <td>${b.items.map(i => esc(i.name) + ' × ' + i.qty + ' @ ' + i.price).join('<br>')}${b.discount ? '<br><i>Discount ' + fmt(b.discount) + '</i>' : ''}</td>
       <td class="r">${fmt(b.total)}</td>
+      <td>${esc(b.pay || '')}</td>
       <td><button onclick="printBillById('${b.id}')">Print</button> <button class="danger" onclick="voidBill('${b.id}')">Cancel bill</button></td></tr>`).join('') + '</table>'
     : '<p class="muted">No bills on this date.</p>';
 }
@@ -823,7 +837,7 @@ function importData(inp) {
     if (!confirm(q)) { inp.value = ''; return; }
     try {
       db = Object.assign(defaults(), d); cart = []; lastBill = null;
-      modeState.billing = { cart: [], disc: '' }; modeState.prev = { cart: [], disc: '' };
+      modeState.billing = { cart: [], disc: '', pay: '' }; modeState.prev = { cart: [], disc: '', pay: '' };
       save();                                   // in shop-computer mode a failed save shows its own message and keeps the old data
       renderTitle(); showTab('billing'); msg('Backup restored: ' + db.cats.length + ' categories, ' + db.sales.length + ' bills');
     } catch (e) { /* save() already told the person what went wrong */ }
@@ -897,12 +911,12 @@ function makeReportBlob(from, to) {
   if (!bills.length) return null;
   const H = t => ({ v: t, s: 1 }), B = t => ({ v: t, s: 2 });
   // Sheet 1: sales
-  const rows = [['Bill No', 'Date', 'Time', 'Item (Category)', 'Price', 'Qty Sold', 'Amount', 'Qty Left (after this sale)', 'Bill Discount', 'Bill Total'].map(H)];
+  const rows = [['Bill No', 'Date', 'Time', 'Item (Category)', 'Price', 'Qty Sold', 'Amount', 'Qty Left (after this sale)', 'Bill Discount', 'Bill Total', 'Payment By'].map(H)];
   let tq = 0, ta = 0, td = 0, tt = 0;
   bills.forEach(b => b.items.forEach((i, idx) => {
     const first = idx === 0;
     rows.push([b.no, dmy(b.date), b.time, i.name, i.price, i.qty, i.price * i.qty,
-      typeof i.left === 'number' ? i.left : '', first ? b.discount : '', first ? b.total : '']);
+      typeof i.left === 'number' ? i.left : '', first ? b.discount : '', first ? b.total : '', b.pay || '']);
     tq += i.qty; ta += i.price * i.qty;
     if (first) { td += b.discount; tt += b.total; }
   }));
@@ -924,9 +938,13 @@ function makeReportBlob(from, to) {
   sum.push([B('Discounts given'), '', '', '', '', B(td)]);
   sum.push([B('Net sales'), '', '', '', '', B(tt)]);
   sum.push([]);
+  const pt = payTotals(bills);
+  sum.push([H('Payment mode'), H('Bills'), '', '', '', H('Amount (after discount)')]);
+  [['UPI', 'UPI'], ['Cash', 'Cash'], ['Other', 'Other'], ['none', 'Not selected']].forEach(([k, label]) => sum.push([label, pt[k][0], '', '', '', pt[k][1]]));
+  sum.push([]);
   sum.push(['Period: ' + dmy(from) + ' to ' + dmy(to) + '   |   Bills: ' + bills.length + '   |   ' + db.shop]);
   return buildXlsx([
-    { name: 'Sales', rows, widths: [9, 12, 10, 28, 9, 10, 11, 24, 14, 12] },
+    { name: 'Sales', rows, widths: [9, 12, 10, 28, 9, 10, 11, 24, 14, 12, 14] },
     { name: 'Summary', rows: sum, widths: [28, 15, 13, 10, 13, 30] }
   ]);
 }
@@ -956,11 +974,6 @@ function dlAll() {
   const ds = db.sales.map(s => s.date).sort();
   downloadReport(ds[0], ds[ds.length - 1], 'bagshop-all-sales-' + ymd(new Date()));
 }
-function eraseAll() {
-  if (!confirm('Erase ALL categories, stock and sales history? This cannot be undone.')) return;
-  if (!confirm('Are you really sure? Download a backup first if unsure.')) return;
-  db = defaults(); cart = []; lastBill = null; save(); renderTitle(); showTab('billing');
-}
 
 /* ---------- Shared data: keep every device up to date ---------- */
 function renderConn() {
@@ -979,6 +992,7 @@ function pollServer() {
   const x = new XMLHttpRequest();
   x.open('GET', '/api/version'); x.setRequestHeader('X-Pin', getPin());
   x.onload = () => {
+    if (x.status === 401) { clearInterval(pollTimer); setPin(''); alert('The shop PIN was changed. Please reload this page and enter the new PIN.'); return; }
     if (x.status !== 200) return;
     let v; try { v = JSON.parse(x.responseText).version; } catch (e) { return; }
     serverUp = true; renderConn();
@@ -998,7 +1012,7 @@ function pullLatest() {
 }
 document.addEventListener('focusout', () => { if (pendingPull) { pendingPull = false; setTimeout(pullLatest, 300); } });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) pollServer(); });
-setInterval(pollServer, 8000);
+const pollTimer = setInterval(pollServer, 8000);
 
 /* ---------- Start ---------- */
 renderTitle(); calcRender(); renderConn(); showTab('billing');

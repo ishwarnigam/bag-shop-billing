@@ -2,6 +2,9 @@
 bagshop-data.json
 bagshop-data.json.tmp
 pin.txt
+pin.hash
+pin.hash.tmp
+data-folder.txt
 backup-folders.txt
 backup-log.txt
 backups/
