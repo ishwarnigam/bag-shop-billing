@@ -59,11 +59,53 @@ Keep the phone address from changing
    - Look for "DHCP reservation", "Address reservation" or "IP and MAC binding".
    - Choose the POS computer and save. (Ask the person who installed your internet if unsure.)
 
-Start automatically when the computer starts
-   - Press the Windows key + R, type   shell:startup   and press Enter.
-   - Right-click start-bagshop.bat -> Show more options -> Send to -> Desktop (create shortcut).
-   - Move that shortcut into the Startup folder that opened.
-   - Right-click the shortcut -> Properties -> Run: Minimized, so the black window stays out of the way.
+Start automatically when the computer starts - and open Chrome on the shop page
+   Putting only a Chrome shortcut in Startup often fails: Chrome opens before the server is ready and
+   shows "This site can't be reached". Use one launcher file that starts the server, waits until it
+   is ready, and then opens Chrome.
+
+   1. Open Notepad and paste exactly this:
+
+        @echo off
+        cd /d "%~dp0"
+        start "" /min "%~dp0start-bagshop.bat"
+        set tries=0
+        :wait
+        set /a tries+=1
+        if %tries% gtr 30 goto open
+        curl -s -o nul http://localhost:8000/
+        if errorlevel 1 (
+          timeout /t 1 /nobreak >nul
+          goto wait
+        )
+        :open
+        start "" chrome --app=http://localhost:8000
+
+   2. Save it as  start-shop-and-chrome.bat  inside the BagShop folder (in "Save as type" choose
+      "All files", so Windows does not add .txt). If you locked the folder (see SECURING THE POS
+      COMPUTER), save it while signed in as the owner.
+   3. Right-click that file -> Show more options -> Send to -> Desktop (create shortcut).
+   4. Press the Windows key + R, type   shell:startup   and press Enter. Move the shortcut into the
+      folder that opened.
+   5. Right-click the shortcut -> Properties -> Run: Minimized -> OK.
+   Next time the computer starts and the counter account signs in, the server starts minimized and a
+   few seconds later Chrome opens on http://localhost:8000.
+
+   Options
+   - "--app=" opens a clean Chrome window with no address bar and no tabs, which suits a counter.
+     For a normal Chrome window, change the last line to:  start "" chrome http://localhost:8000
+   - If Chrome is not found, use its full path, usually:
+     "C:\Program Files\Google\Chrome\Application\chrome.exe"
+   - If Chrome opens before the page is ready (slow computer), change  30  to  60  to wait longer.
+   - To stop staff removing the startup shortcut, the owner can put it in the folder opened by
+     shell:common startup  (needs administrator permission; applies to every account).
+
+   Start with no one typing a password after switching on the computer
+   - Press the Windows key + R, type   netplwiz   and press Enter.
+   - Untick "Users must enter a user name and password" and choose the COUNTER account
+     (never the owner account).
+   - Anyone who switches the computer on then reaches the counter screen. The shop PIN still protects
+     the data. Lock the screen (Windows key + L) whenever you leave the counter.
 
 Stop the computer from sleeping
    - Windows Settings -> System -> Power -> Screen and sleep.

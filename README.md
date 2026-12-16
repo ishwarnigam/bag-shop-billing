@@ -20,3 +20,6 @@ Stored in `bagshop-data.json` next to `server.py`. It is never uploaded anywhere
 
 ## Securing a shop counter computer
 See the section **SECURING THE POS COMPUTER** in `README.txt` (separate Windows accounts, locked program folder, PIN stored scrambled).
+
+## Start automatically with Chrome
+See **Start automatically when the computer starts - and open Chrome on the shop page** in `README.txt`.
